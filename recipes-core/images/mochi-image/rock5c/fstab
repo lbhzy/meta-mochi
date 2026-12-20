@@ -1,0 +1,2 @@
+LABEL=rootfs  /      ext4  defaults  0  1
+LABEL=BOOT    /boot  vfat  defaults  0  2
