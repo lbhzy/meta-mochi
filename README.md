@@ -1,12 +1,12 @@
 # meta-mochi
 
-面向 Radxa ROCK 5C（RK3588S）的 Yocto layer：由 Yocto 负责构建 U-Boot、自定义 Linux 内核与设备树，并通过 Podman 预构建 Ubuntu 26.04 rootfs，最后使用 `genimage` 组装为可烧录的 GPT 磁盘镜像。
+面向 Radxa ROCK 5C（RK3588S）的 Yocto layer：由 Yocto 负责构建 U-Boot、自定义 Linux 内核与设备树，并通过 Podman 预构建 Ubuntu 26.04、Arch Linux ARM 或 Alpine 3.23 rootfs（由 `DISTRO` 选择），最后使用 `genimage` 组装为可烧录的 GPT 磁盘镜像。
 
 ## 依赖
 
 - 上游层：`openembedded-core`（`core`），兼容系列：`wrynose`
 - 宿主机工具（已在 `conf/layer.conf` 中通过 `HOSTTOOLS_NONFATAL` 声明）：
-  - `podman`：构建 `ubuntu` rootfs 时使用（需联网）
+  - `podman`：构建 rootfs 时使用（需联网）
   - `genimage`：执行 `mochi-image` 打包镜像时使用
 
 在 Ubuntu/Debian 宿主机上可按需安装：
@@ -17,12 +17,15 @@ sudo apt install podman genimage
 
 ## 目录结构与配方
 
-- `conf/distro/mochi.conf`：`mochi` 发行版配置（Yocto 只产出 bootloader / kernel / dtb，用户态由 Ubuntu `apt` 管理）
-- `conf/machine/rock5c.conf`：ROCK 5C 机器配置（`KERNEL_IMAGETYPE`、`MOCHI_DTB_FILE`、`MOCHI_UBOOT_BINARY`、`UBOOT_MACHINE`、`rkbin` blob 等）
+- `conf/distro/{ubuntu,archlinux,alpine}.conf`：发行版配置；公共部分在 `conf/distro/include/mochi-common.inc`（Yocto 只产出 bootloader / kernel / dtb，用户态由各发行版自己的包管理器管理）
+- `conf/machine/rock5c.conf`：ROCK 5C 机器配置（`KERNEL_IMAGETYPE`、`MOCHI_DTB_FILE`、`SERIAL_CONSOLES`、`UBOOT_MACHINE`、`rkbin` blob 等）
 - `recipes-bsp/uboot/uboot-rockchip.bb`：Rockchip U-Boot 2026.04（集成 `rkbin` BL31/DDR blob，产出 `u-boot-rockchip.bin`）
 - `recipes-kernel/linux/linux-mochi_7.0.bb`：自定义 Linux 7.0 内核（产出 `Image` 和 `modules-${MACHINE}.tgz`）
 - `recipes-kernel/devicetree/devicetree-mochi.bb`：自定义设备树（`rk3582-rock-5c-lite.dtb`）
-- `recipes-core/rootfs/ubuntu_26.04.bb`：通过 Podman 构建 Ubuntu 26.04 arm64 rootfs，导出 root 属主的 tarball（`ubuntu-rootfs-${MACHINE}.tar.gz`）
+- `recipes-core/rootfs/mochi-rootfs.bb`：用 `podman build` 构建 `mochi-rootfs/${DISTRO}/Dockerfile` 并通过 `podman export` 导出（`DISTROOVERRIDES` 属于 `FILESOVERRIDES`，`file://Dockerfile` 会自动从当前发行版的子目录取），保留镜像内的 UID/GID、setuid 位和文件能力（`-o type=tar` 会丢失后两者），部署为 `mochi-rootfs-${DISTRO}-${MACHINE}.tar.gz`。没有对应 Dockerfile 的 `DISTRO` 会跳过该 recipe 并给出原因
+  - `mochi-rootfs/ubuntu/`：`Dockerfile`（mmdebstrap）、`files/`（adbd 服务）
+  - `mochi-rootfs/archlinux/Dockerfile`：pacman 安装 `base`
+  - `mochi-rootfs/alpine/Dockerfile`：`apk --root` + OpenRC，串口取自 `SERIAL_CONSOLES` 的第一项
 - `recipes-core/images/mochi-image.bb`：不使用 `image.bbclass` 的独立镜像组装配方，通过 `genimage` 生成最终 `.img`
   - 板级文件位于 `recipes-core/images/mochi-image/rock5c/`：
     - `genimage.cfg`：分区表、偏移量与分区大小
@@ -38,12 +41,22 @@ source openembedded-core/oe-init-build-env build
 bitbake-layers add-layer ../meta-mochi
 ```
 
-2. 在 `build/conf/local.conf` 中确认机器与发行版配置：
+2. 在 `build/conf/local.conf` 中设置机器与发行版：
 
 ```bitbake
 MACHINE ??= "rock5c"
-DISTRO ??= "mochi"
+DISTRO ?= "ubuntu"   # 或 archlinux / alpine
 ```
+
+| `DISTRO` | Dockerfile | init | 镜像 |
+| --- | --- | --- | --- |
+| `ubuntu` | `mochi-rootfs/ubuntu/` | systemd | `mochi-ubuntu-rock5c.img` |
+| `archlinux` | `mochi-rootfs/archlinux/` | systemd | `mochi-archlinux-rock5c.img` |
+| `alpine` | `mochi-rootfs/alpine/` | OpenRC | `mochi-alpine-rock5c.img` |
+
+新增发行版只需添加 `conf/distro/<name>.conf` 和 `recipes-core/rootfs/mochi-rootfs/<name>/Dockerfile`；发行版特有的构建参数用 `PODMAN_BUILD_ARGS:<name>` 写在 `mochi-rootfs.bb` 中。
+
+各发行版共用同一个 `TMPDIR`。切换 `DISTRO` 后再构建，`deploy` 目录中只保留当前发行版的 rootfs 和镜像，上一个发行版的产物会被移除；它们仍保存在 `sstate-cache` 中，切回时会直接恢复，内核和 U-Boot 也不会重新编译。
 
 3. 构建完整镜像：
 
@@ -57,15 +70,33 @@ bitbake mochi-image
 bitbake virtual/bootloader   # U-Boot (u-boot-rockchip.bin)
 bitbake virtual/kernel       # 内核与模块 (Image / modules-rock5c.tgz)
 bitbake devicetree-mochi     # 设备树 (rk3582-rock-5c-lite.dtb)
-bitbake ubuntu               # Ubuntu 26.04 rootfs tarball
+bitbake mochi-rootfs         # 当前 DISTRO 的 rootfs tarball
 ```
+
+### rootfs 说明
+
+三种 rootfs 都默认使用清华 TUNA 源，启用有线 DHCP、DNS/时间同步和上海时区，root 无密码（仅限开发用途），不含内核和引导程序（由本 layer 提供）。
+
+- **Ubuntu**：`bootstrap` 阶段用 mmdebstrap 生成 minbase，`builder` 阶段在目标系统内用 apt 安装软件并配置 adbd 等服务。
+- **Arch Linux ARM**：用 pacman 从 `core` / `extra` 安装 `base`，固定校验 Arch Linux ARM 签名密钥。不含 `adbd`。
+- **Alpine**：用 `apk --root` 安装 `alpine-base`，使用 OpenRC + BusyBox，体积约 25 MiB。不含 `adbd`。无特权构建时 BusyBox 可能提示无法创建设备节点，ROCK 5C 内核已开启 `CONFIG_DEVTMPFS_MOUNT`，启动时会自动挂载 `/dev`。
+
+镜像源可在各 Dockerfile 的 `ARG MIRROR` 中修改。也可以不经过 BitBake，直接在 ARM64 主机上导出 rootfs 目录，例如：
+
+```bash
+context=recipes-core/rootfs/mochi-rootfs/alpine
+podman build --platform=linux/arm64 --net=host -f "$context/Dockerfile" \
+    --target exporter -o type=local,dest=../alpine-rootfs "$context"
+```
+
+注意 `type=local` 导出的文件属主都会变成当前用户，仅适合查看内容；烧录用的 tarball 请通过 BitBake 构建。
 
 ## 输出产物与分区布局
 
 构建完成后，最终镜像位于：
 
-- `build/tmp/deploy/images/rock5c/mochi-ubuntu-rock5c.img`
-- `build/tmp/deploy/images/rock5c/mochi-ubuntu.img`（指向最新镜像的软链接）
+- `build/tmp/deploy/images/rock5c/mochi-${DISTRO}-rock5c.img`（如 `mochi-ubuntu-rock5c.img`）
+- `build/tmp/deploy/images/rock5c/mochi-${DISTRO}.img`（指向上述镜像的软链接）
 
 默认 GPT 分区布局（定义在 `recipes-core/images/mochi-image/rock5c/genimage.cfg`）：
 
@@ -73,7 +104,7 @@ bitbake ubuntu               # Ubuntu 26.04 rootfs tarball
 | --- | --- | --- | --- |
 | `u-boot` | `32K`（第 64 扇区） | raw（非分区表） | `u-boot-rockchip.bin` |
 | `boot` | `16M` 起 / `128M` | FAT32 / `BOOT` | `Image`、`rk3582-rock-5c-lite.dtb`、`extlinux/extlinux.conf` |
-| `rootfs` | 紧随 `boot` / `2G` | ext4 / `rootfs` | Ubuntu 26.04 rootfs + 内核模块 + `/etc/fstab` |
+| `rootfs` | 紧随 `boot` / `2G` | ext4 / `rootfs` | 所选发行版 rootfs + 内核模块 + `/etc/fstab` |
 
 ## 维护说明
 
@@ -86,8 +117,11 @@ bitbake -C compile mochi-image     # 重新打包并部署镜像
 bitbake -f -c deploy uboot-rockchip
 bitbake -f -c deploy linux-mochi
 bitbake -f -c deploy devicetree-mochi
+bitbake -C compile mochi-rootfs  # 重新拉取软件包构建 rootfs
 ```
 
+- **rootfs 不会自动更新**：rootfs recipe 只在 Dockerfile 或 recipe 改变时重建，要获取上游软件包更新，用上面的 `bitbake -C compile mochi-rootfs`。
+- **磁盘空间**：Podman 的中间镜像会持续累积，可用 `podman image prune` 清理。
 - **`do_compile` 中的 `pseudo`**：`mochi-image.bb` 使用 `${WORKDIR}/rootfs` 并将 `${B}/genimage-tmp` 加入 `PSEUDO_INCLUDE_PATHS`，确保解包和 `genimage` 拷贝时保留 root 属主和权限。
 
 ## 许可证

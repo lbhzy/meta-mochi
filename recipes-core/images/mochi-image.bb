@@ -1,4 +1,4 @@
-SUMMARY = "Mochi bootable disk image assembled from prebuilt Ubuntu rootfs"
+SUMMARY = "Mochi bootable disk image assembled from the prebuilt rootfs selected by DISTRO"
 LICENSE = "CLOSED"
 
 COMPATIBLE_MACHINE = "rock5c"
@@ -19,8 +19,8 @@ ROOTFS_DIR = "${WORKDIR}/rootfs"
 # Keep genimage's temporary rootfs copy tracked by pseudo alongside ${WORKDIR}/rootfs.
 PSEUDO_INCLUDE_PATHS:append = ",${B}/genimage-tmp"
 
-MOCHI_IMAGE_NAME ?= "mochi-ubuntu-${MACHINE}"
-MOCHI_UBUNTU_ROOTFS ?= "${DEPLOY_DIR_IMAGE}/ubuntu-rootfs-${MACHINE}.tar.gz"
+MOCHI_IMAGE_NAME ?= "mochi-${DISTRO}-${MACHINE}"
+MOCHI_ROOTFS ?= "${DEPLOY_DIR_IMAGE}/mochi-rootfs-${DISTRO}-${MACHINE}.tar.gz"
 MOCHI_KERNEL_MODULES ?= "${DEPLOY_DIR_IMAGE}/modules-${MACHINE}.tgz"
 
 DEPENDS = "e2fsprogs-native dosfstools-native mtools-native"
@@ -30,15 +30,15 @@ do_compile[depends] += " \
     virtual/bootloader:do_deploy \
     virtual/kernel:do_deploy \
     devicetree-mochi:do_deploy \
-    ubuntu:do_deploy \
+    mochi-rootfs:do_deploy \
 "
 do_compile[cleandirs] = "${ROOTFS_DIR} ${B}/out ${B}/genimage-tmp"
 
 fakeroot do_compile() {
     set -eu
 
-    # Unpack Ubuntu rootfs while keeping root ownership and Debian usrmerge symlinks.
-    tar --numeric-owner --keep-directory-symlink -xzf "${MOCHI_UBUNTU_ROOTFS}" -C "${ROOTFS_DIR}"
+    # Unpack the rootfs keeping its owners, setuid bits, file capabilities and usrmerge directory symlinks.
+    tar --numeric-owner --xattrs --xattrs-include='*' --keep-directory-symlink -xzf "${MOCHI_ROOTFS}" -C "${ROOTFS_DIR}"
 
     if [ -f "${MOCHI_KERNEL_MODULES}" ]; then
         tar --keep-directory-symlink -xzf "${MOCHI_KERNEL_MODULES}" -C "${ROOTFS_DIR}"
@@ -61,8 +61,8 @@ fakeroot do_compile() {
 
 do_deploy() {
     # Hardlink to avoid copying the multi-GB disk image while keeping ${B}/out intact.
-    ln -f "${B}/out/mochi-ubuntu.img" "${DEPLOYDIR}/${MOCHI_IMAGE_NAME}.img"
-    ln -sf "${MOCHI_IMAGE_NAME}.img" "${DEPLOYDIR}/mochi-ubuntu.img"
+    ln -f "${B}/out/mochi.img" "${DEPLOYDIR}/${MOCHI_IMAGE_NAME}.img"
+    ln -sf "${MOCHI_IMAGE_NAME}.img" "${DEPLOYDIR}/mochi-${DISTRO}.img"
 }
 
 addtask deploy after do_compile before do_build
