@@ -15,6 +15,12 @@ SRCREV_FORMAT = "default_rkbin"
 LICENSE = "GPL-2.0-or-later & Proprietary"
 LIC_FILES_CHKSUM += "file://../rkbin/LICENSE;md5=e1d83c54b4e0b5e550769dd04f092f6c"
 
+# U-Boot is bare metal: like kernel.bbclass, depend only on the cross toolchain,
+# not on the default target libc/compiler runtime (glibc, gcc-runtime, libgcc).
+# libgcc-initial supplies the libgcc.a it links (-lgcc) without needing glibc.
+INHIBIT_DEFAULT_DEPS = "1"
+DEPENDS += "virtual/cross-binutils virtual/cross-cc libgcc-initial"
+
 DEPENDS += "gnutls-native python3-pyelftools-native"
 
 # binman packs TPL (DDR, from rkbin), SPL (BL2) and BL31 into u-boot-rockchip.bin.

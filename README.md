@@ -121,7 +121,11 @@ bitbake -C compile mochi-rootfs  # 重新拉取软件包构建 rootfs
 ```
 
 - **rootfs 不会自动更新**：rootfs recipe 只在 Dockerfile 或 recipe 改变时重建，要获取上游软件包更新，用上面的 `bitbake -C compile mochi-rootfs`。
-- **磁盘空间**：Podman 的中间镜像会持续累积，可用 `podman image prune` 清理。
+- **磁盘空间**：Podman 的中间镜像会持续累积，可用 `podman image prune` 清理。`build/tmp` 只是中间产物，空间紧张时可直接删除，再次 `bitbake mochi-image` 会从 `sstate-cache` 恢复（只保留部署产物，约 500 MB）。
+- **精简的构建依赖**：用户态不由 Yocto 构建，所以：
+  - `uboot-rockchip.bb` 设置 `INHIBIT_DEFAULT_DEPS`，只依赖交叉工具链和 `libgcc-initial`（提供链接所需的 `libgcc.a`），不再构建 glibc、gcc-runtime 等目标 C 库；
+  - `linux-mochi` 设置 `SKIP_FILEDEPS` 和 `INHIBIT_PACKAGE_DEBUG_SPLIT`，`do_package` 不再需要 rpm-native、dwarfsrcfiles-native 及其依赖链；
+  - 不要启用 `rm_work`：它会让所有依赖额外执行打包任务，反而更慢。
 - **`do_compile` 中的 `pseudo`**：`mochi-image.bb` 使用 `${WORKDIR}/rootfs` 并将 `${B}/genimage-tmp` 加入 `PSEUDO_INCLUDE_PATHS`，确保解包和 `genimage` 拷贝时保留 root 属主和权限。
 
 ## 许可证
