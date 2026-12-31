@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+: "${BUILDDIR:?Source meta-mochi/setup-environment first}"
+tool="$BUILDDIR/cache/rkdeveloptool-native"
+if [ -L "$tool" ] && [ -x "$tool" ]; then
+    exec "$tool" "$@"
+fi
+
+bindir=$(cd "$BUILDDIR" && bitbake-getvar -r rkdeveloptool-native --value bindir)
+if [ ! -x "$bindir/rkdeveloptool" ]; then
+    (cd "$BUILDDIR" && bitbake rkdeveloptool-native -c addto_recipe_sysroot) >&2
+fi
+mkdir -p "$BUILDDIR/cache"
+ln -sfn "$bindir/rkdeveloptool" "$tool"
+exec "$bindir/rkdeveloptool" "$@"
