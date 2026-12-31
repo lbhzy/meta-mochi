@@ -5,7 +5,8 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     exit 1
 fi
 
-_mochi_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || return 1
+_mochi_dir=$(readlink -f "${BASH_SOURCE[0]}") || return 1
+_mochi_dir=${_mochi_dir%/*}
 TEMPLATECONF="$_mochi_dir/conf/templates/default" \
     source "$_mochi_dir/../oe-core/oe-init-build-env" "$@" || return 1
 

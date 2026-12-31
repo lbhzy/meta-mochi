@@ -37,10 +37,12 @@ sudo apt install podman genimage
 1. 在工作区根目录用 Bash 初始化构建环境（`oe-core/` 与 `meta-mochi/` 同级）：
 
 ```bash
-source meta-mochi/setup-environment
+source ./setup-environment
 ```
 
-脚本调用 OE-Core 的 `oe-init-build-env` 并将 `meta-mochi/scripts/` 加入 `PATH`。默认使用当前目录下的 `build/`，也可指定相对或绝对路径，例如 `source meta-mochi/setup-environment build-alpine`。目录名不会改变发行版。
+`repo sync` 通过 `linkfile` 在工作区根目录创建指向 `meta-mochi/setup-environment` 的软链接。手动克隆时可直接执行 `source meta-mochi/setup-environment`。
+
+脚本调用 OE-Core 的 `oe-init-build-env` 并将 `meta-mochi/scripts/` 加入 `PATH`。默认使用当前目录下的 `build/`，也可指定相对或绝对路径，例如 `source ./setup-environment build-alpine`。目录名不会改变发行版。
 
 新构建目录使用 `conf/templates/default/` 模板，自动启用 `meta-mochi`。已有配置不会被覆盖；若默认构建目录尚未启用本层，在 `build/` 下执行 `bitbake-layers add-layer ../meta-mochi`。
 
@@ -111,7 +113,7 @@ podman build --platform=linux/arm64 --net=host -f "$context/Dockerfile" \
 
 ## 通过 USB 刷机
 
-`rkdeveloptool-native` 仅在 Linux 宿主机上运行，不打入镜像。按上文 `source meta-mochi/setup-environment` 后可直接使用 `rkdeveloptool`。首次调用时脚本通过 BitBake 查找并按需构建工具，在当前构建目录下创建 `cache/rkdeveloptool-native` 软链接。后续调用直接运行工具，链接失效时自动恢复。切换 `TMPDIR` 后可删除此链接以重新查询路径。
+`rkdeveloptool-native` 仅在 Linux 宿主机上运行，不打入镜像。按上文 `source ./setup-environment` 后可直接使用 `rkdeveloptool`。首次调用时脚本通过 BitBake 查找并按需构建工具，在当前构建目录下创建 `cache/rkdeveloptool-native` 软链接。后续调用直接运行工具，链接失效时自动恢复。切换 `TMPDIR` 后可删除此链接以重新查询路径。
 
 ```bash
 rkdeveloptool -v
