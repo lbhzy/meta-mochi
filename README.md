@@ -34,14 +34,17 @@ sudo apt install podman genimage
 
 ## 快速开始
 
-1. 初始化构建环境并添加 layer：
+1. 在工作区根目录用 Bash 初始化构建环境（`oe-core/` 与 `meta-mochi/` 同级）：
 
 ```bash
-source openembedded-core/oe-init-build-env build
-bitbake-layers add-layer ../meta-mochi
+source meta-mochi/setup-environment
 ```
 
-2. 在 `build/conf/local.conf` 中设置机器与发行版：
+脚本调用 OE-Core 的 `oe-init-build-env` 并将 `meta-mochi/scripts/` 加入 `PATH`。默认使用当前目录下的 `build/`，也可指定相对或绝对路径，例如 `source meta-mochi/setup-environment build-alpine`。目录名不会改变发行版。
+
+新构建目录使用 `conf/templates/default/` 模板，自动启用 `meta-mochi`。已有配置不会被覆盖；若默认构建目录尚未启用本层，在 `build/` 下执行 `bitbake-layers add-layer ../meta-mochi`。
+
+2. 默认机器与发行版如下，可在 `build/conf/local.conf` 中修改：
 
 ```bitbake
 MACHINE ??= "rock5c"
@@ -105,6 +108,23 @@ podman build --platform=linux/arm64 --net=host -f "$context/Dockerfile" \
 | `u-boot` | `32K`（第 64 扇区） | raw（非分区表） | `u-boot-rockchip.bin` |
 | `boot` | `16M` 起 / `128M` | FAT32 / `BOOT` | `Image`、`rk3582-rock-5c-lite.dtb`、`extlinux/extlinux.conf` |
 | `rootfs` | 紧随 `boot` / `2G` | ext4 / `rootfs` | 所选发行版 rootfs + 内核模块 + `/etc/fstab` |
+
+## 通过 USB 刷机
+
+`rkdeveloptool-native` 仅在 Linux 宿主机上运行，不打入镜像。按上文 `source meta-mochi/setup-environment` 后可直接使用 `rkdeveloptool`。首次调用时脚本通过 BitBake 查找并按需构建工具，在当前构建目录下创建 `cache/rkdeveloptool-native` 软链接。后续调用直接运行工具，链接失效时自动恢复。切换 `TMPDIR` 后可删除此链接以重新查询路径。
+
+```bash
+rkdeveloptool -v
+rkdeveloptool ld
+```
+
+当前用户需有 Rockusb 设备的读写权限。若显示 `Maskrom`，先用 `rkdeveloptool db /path/to/loader.bin` 加载与板卡和内存匹配的 Rockchip USB Loader（需另行准备），再用 `rkdeveloptool ld` 确认进入 `Loader` 模式。已处于 `Loader` 模式时跳过此步。
+
+**写入会覆盖目标存储的分区表和数据。** 请先备份，确认只连接了一台目标设备，并确认 Loader 选中的存储介质正确。以下以 Ubuntu 镜像为例，写入成功后重启：
+
+```bash
+rkdeveloptool wl 0 tmp/deploy/images/rock5c/mochi-ubuntu-rock5c.img && rkdeveloptool rd
+```
 
 ## 维护说明
 

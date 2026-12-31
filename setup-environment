@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    echo "Use: source $0 [builddir]" >&2
+    exit 1
+fi
+
+_mochi_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || return 1
+TEMPLATECONF="$_mochi_dir/conf/templates/default" \
+    source "$_mochi_dir/../oe-core/oe-init-build-env" "$@" || return 1
+
+# Let OE remove our scripts along with its own on the next initialization.
+export OE_ADDED_PATHS="$_mochi_dir/scripts:$OE_ADDED_PATHS"
+export PATH="$_mochi_dir/scripts:$PATH"
+unset _mochi_dir
