@@ -7,12 +7,12 @@
 - 上游层：`openembedded-core`（`core`），兼容系列：`wrynose`
 - 宿主机工具（已在 `conf/layer.conf` 中通过 `HOSTTOOLS_NONFATAL` 声明）：
   - `podman`：构建 rootfs 时使用（需联网）
-  - `genimage`：执行 `mochi-image` 打包镜像时使用
+- `mochi-image` 自动构建 `genimage-native` 及其依赖 `libconfuse-native`，无需在宿主机安装 `genimage`。
 
 在 Ubuntu/Debian 宿主机上可按需安装：
 
 ```bash
-sudo apt install podman genimage
+sudo apt install podman
 ```
 
 ## 目录结构与配方

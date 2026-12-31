@@ -23,7 +23,7 @@ MOCHI_IMAGE_NAME ?= "mochi-${DISTRO}-${MACHINE}"
 MOCHI_ROOTFS ?= "${DEPLOY_DIR_IMAGE}/mochi-rootfs-${DISTRO}-${MACHINE}.tar.gz"
 MOCHI_KERNEL_MODULES ?= "${DEPLOY_DIR_IMAGE}/modules-${MACHINE}.tgz"
 
-DEPENDS = "e2fsprogs-native dosfstools-native mtools-native"
+DEPENDS = "genimage-native e2fsprogs-native dosfstools-native mtools-native"
 
 do_compile[depends] += " \
     virtual/fakeroot-native:do_populate_sysroot \
